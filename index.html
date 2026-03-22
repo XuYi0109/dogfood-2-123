@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>世界名胜古迹 3D 游览</title>
+    <link href="https://fonts.googleapis.com/css2?family=ZCOOL+XiaoWei&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            overflow: hidden;
+            background: linear-gradient(180deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: #f5f5f5;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            padding: 20px 30px;
+            background: linear-gradient(180deg, rgba(10, 10, 30, 0.9) 0%, transparent 100%);
+            backdrop-filter: blur(10px);
+        }
+
+        .header h1 {
+            font-family: 'ZCOOL XiaoWei', serif;
+            font-size: 2.2rem;
+            color: #c9a227;
+            text-shadow: 0 0 20px rgba(201, 162, 39, 0.5);
+            letter-spacing: 4px;
+        }
+
+        .header .subtitle {
+            font-size: 0.9rem;
+            color: #a0a0a0;
+            margin-top: 5px;
+        }
+
+        .selector {
+            position: fixed;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .selector-btn {
+            width: 60px;
+            height: 60px;
+            border: 2px solid rgba(201, 162, 39, 0.3);
+            border-radius: 12px;
+            background: rgba(10, 10, 30, 0.85);
+            backdrop-filter: blur(10px);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            color: #a0a0a0;
+        }
+
+        .selector-btn:hover {
+            transform: scale(1.05);
+            border-color: #c9a227;
+            box-shadow: 0 0 20px rgba(201, 162, 39, 0.4);
+            color: #f5f5f5;
+        }
+
+        .selector-btn.active {
+            border-color: #c9a227;
+            box-shadow: 0 0 25px rgba(201, 162, 39, 0.6);
+            color: #c9a227;
+        }
+
+        .info-panel {
+            position: fixed;
+            top: 100px;
+            left: 30px;
+            z-index: 100;
+            padding: 20px 25px;
+            background: rgba(10, 10, 30, 0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            border: 1px solid rgba(201, 162, 39, 0.2);
+            max-width: 380px;
+        }
+
+        .info-panel h2 {
+            font-family: 'ZCOOL XiaoWei', serif;
+            font-size: 1.8rem;
+            color: #c9a227;
+            margin-bottom: 5px;
+        }
+
+        .info-panel .english-name {
+            font-size: 1rem;
+            color: #e94560;
+            margin-bottom: 12px;
+            font-weight: 500;
+        }
+
+        .info-panel .description {
+            font-size: 0.95rem;
+            color: #a0a0a0;
+            line-height: 1.7;
+        }
+
+        .info-panel .location {
+            margin-top: 12px;
+            font-size: 0.85rem;
+            color: #c9a227;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #1a1a2e;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            transition: opacity 0.5s ease;
+        }
+
+        .loading.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loading-text {
+            font-family: 'ZCOOL XiaoWei', serif;
+            font-size: 1.5rem;
+            color: #c9a227;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 1.5rem;
+            }
+            .selector {
+                right: 10px;
+            }
+            .selector-btn {
+                width: 45px;
+                height: 45px;
+                font-size: 1.3rem;
+            }
+            .info-panel {
+                top: 80px;
+                left: 10px;
+                right: 70px;
+                padding: 12px 15px;
+                max-width: none;
+            }
+            .info-panel h2 {
+                font-size: 1.2rem;
+            }
+            .info-panel .description {
+                font-size: 0.85rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading" id="loading">
+        <div class="loading-text">正在加载...</div>
+    </div>
+
+    <header class="header">
+        <h1>世界名胜古迹</h1>
+        <div class="subtitle" id="header-subtitle">探索永恒的文明瑰宝</div>
+    </header>
+
+    <div class="selector" id="selector"></div>
+
+    <div class="info-panel" id="info-panel">
+        <h2 id="monument-name"></h2>
+        <div class="english-name" id="monument-english"></div>
+        <div class="description" id="monument-desc"></div>
+        <div class="location" id="monument-location"></div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        const monuments = [
+            {
+                id: 'pyramid',
+                name: '吉萨金字塔',
+                english: 'Great Pyramid of Giza',
+                icon: '🔺',
+                location: '📍 埃及吉萨',
+                description: '古代世界七大奇迹中唯一保存至今的建筑物，为法老胡夫建造的巨大陵墓，历经4500年依然屹立不倒。',
+                createModel: createPyramid
+            },
+            {
+                id: 'wall',
+                name: '长城',
+                english: 'Great Wall of China',
+                icon: '🏯',
+                location: '📍 中国',
+                description: '中华民族的脊梁，总长度超过两万公里，始建于春秋战国时期，是人类历史上最伟大的建筑工程之一。',
+                createModel: createGreatWall
+            },
+            {
+                id: 'eiffel',
+                name: '埃菲尔铁塔',
+                english: 'Eiffel Tower',
+                icon: '🗼',
+                location: '📍 法国巴黎',
+                description: '为1889年世界博览会建造的临时建筑，如今已成为巴黎乃至法国的象征，高324米是当时世界最高建筑。',
+                createModel: createEiffelTower
+            },
+            {
+                id: 'liberty',
+                name: '自由女神像',
+                english: 'Statue of Liberty',
+                icon: '🗽',
+                location: '📍 美国纽约',
+                description: '法国赠送给美国的礼物，高93米的铜像象征着自由与民主，是纽约最著名的地标建筑。',
+                createModel: createStatueOfLiberty
+            },
+            {
+                id: 'taj',
+                name: '泰姬陵',
+                english: 'Taj Mahal',
+                icon: '🕌',
+                location: '📍 印度阿格拉',
+                description: '莫卧儿皇帝沙贾汗为纪念亡妻建造的白色大理石陵墓，被誉为人间天堂，是世界新七大奇迹之一。',
+                createModel: createTajMahal
+            }
+        ];
+
+        let scene, camera, renderer, controls;
+        let currentMonument = null;
+        let monumentGroup = null;
+        let platformGroup = null;
+        let autoRotate = true;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x1a1a2e, 50, 150);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 15, 35);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            const mainLight = new THREE.DirectionalLight(0xfff5e6, 0.8);
+            mainLight.position.set(20, 30, 20);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 2048;
+            mainLight.shadow.mapSize.height = 2048;
+            scene.add(mainLight);
+
+            const fillLight = new THREE.DirectionalLight(0xc9a227, 0.3);
+            fillLight.position.set(-20, 10, -20);
+            scene.add(fillLight);
+
+            const pointLight = new THREE.PointLight(0xe94560, 0.5, 50);
+            pointLight.position.set(0, 20, 0);
+            scene.add(pointLight);
+
+            createPlatform();
+            createSelector();
+            loadMonument(0);
+
+            setupControls();
+
+            document.getElementById('loading').classList.add('hidden');
+
+            animate();
+        }
+
+        function createPlatform() {
+            platformGroup = new THREE.Group();
+
+            const platformGeometry = new THREE.CylinderGeometry(12, 14, 2, 32);
+            const platformMaterial = new THREE.MeshStandardMaterial({
+                color: 0x2a2a4a,
+                metalness: 0.3,
+                roughness: 0.7
+            });
+            const platform = new THREE.Mesh(platformGeometry, platformMaterial);
+            platform.position.y = -2;
+            platform.receiveShadow = true;
+            platformGroup.add(platform);
+
+            const ringGeometry = new THREE.TorusGeometry(14, 0.3, 16, 100);
+            const ringMaterial = new THREE.MeshStandardMaterial({
+                color: 0xc9a227,
+                metalness: 0.8,
+                roughness: 0.2,
+                emissive: 0xc9a227,
+                emissiveIntensity: 0.2
+            });
+            const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+            ring.rotation.x = Math.PI / 2;
+            ring.position.y = -1;
+            platformGroup.add(ring);
+
+            const innerRingGeometry = new THREE.TorusGeometry(10, 0.15, 16, 80);
+            const innerRing = new THREE.Mesh(innerRingGeometry, ringMaterial.clone());
+            innerRing.rotation.x = Math.PI / 2;
+            innerRing.position.y = -1;
+            platformGroup.add(innerRing);
+
+            scene.add(platformGroup);
+        }
+
+        function createSelector() {
+            const selector = document.getElementById('selector');
+            monuments.forEach((monument, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'selector-btn';
+                btn.innerHTML = monument.icon;
+                btn.title = monument.name;
+                btn.onclick = () => loadMonument(index);
+                if (index === 0) btn.classList.add('active');
+                selector.appendChild(btn);
+            });
+        }
+
+        function loadMonument(index) {
+            const monument = monuments[index];
+
+            document.querySelectorAll('.selector-btn').forEach((btn, i) => {
+                btn.classList.toggle('active', i === index);
+            });
+
+            document.getElementById('header-subtitle').textContent = `探索 ${monument.name}`;
+            document.getElementById('monument-name').textContent = monument.name;
+            document.getElementById('monument-english').textContent = monument.english;
+            document.getElementById('monument-desc').textContent = monument.description;
+            document.getElementById('monument-location').innerHTML = monument.location;
+
+            if (monumentGroup) {
+                animateOut(() => {
+                    createMonument(monument);
+                });
+            } else {
+                createMonument(monument);
+            }
+
+            currentMonument = index;
+        }
+
+        function createMonument(monument) {
+            if (monumentGroup) {
+                scene.remove(monumentGroup);
+            }
+
+            monumentGroup = new THREE.Group();
+            monument.createModel(monumentGroup);
+            monumentGroup.position.y = 0;
+            scene.add(monumentGroup);
+        }
+
+        function animateOut(callback) {
+            const startScale = monumentGroup.scale.clone();
+            const startTime = Date.now();
+            const duration = 400;
+
+            function animate() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const ease = 1 - Math.pow(1 - progress, 3);
+
+                monumentGroup.scale.setScalar(1 - ease);
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    if (monumentGroup) {
+                        scene.remove(monumentGroup);
+                    }
+                    callback();
+                    animateIn();
+                }
+            }
+            animate();
+        }
+
+        function animateIn() {
+            if (!monumentGroup) return;
+            
+            monumentGroup.scale.setScalar(0);
+            const startTime = Date.now();
+            const duration = 600;
+
+            function animate() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const ease = 1 - Math.pow(1 - progress, 3);
+
+                monumentGroup.scale.setScalar(ease);
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                }
+            }
+            animate();
+        }
+
+        function createPyramid(group) {
+            const baseSize = 10;
+            const height = 8;
+
+            const pyramidGeometry = new THREE.ConeGeometry(baseSize, height, 4);
+            const pyramidMaterial = new THREE.MeshStandardMaterial({
+                color: 0xd4a574,
+                metalness: 0.1,
+                roughness: 0.8,
+                flatShading: true
+            });
+            const pyramid = new THREE.Mesh(pyramidGeometry, pyramidMaterial);
+            pyramid.position.y = height / 2;
+            pyramid.rotation.y = Math.PI / 4;
+            pyramid.castShadow = true;
+            group.add(pyramid);
+
+            const baseGeometry = new THREE.BoxGeometry(baseSize * 1.4, 0.5, baseSize * 1.4);
+            const baseMaterial = new THREE.MeshStandardMaterial({
+                color: 0xc9a227,
+                metalness: 0.3,
+                roughness: 0.6
+            });
+            const base = new THREE.Mesh(baseGeometry, baseMaterial);
+            base.position.y = 0.25;
+            base.receiveShadow = true;
+            group.add(base);
+
+            for (let i = 0; i < 3; i++) {
+                const smallPyramid = new THREE.Mesh(
+                    new THREE.ConeGeometry(1.5 - i * 0.3, 2 - i * 0.4, 4),
+                    pyramidMaterial.clone()
+                );
+                smallPyramid.position.set(
+                    (Math.random() - 0.5) * 4,
+                    0.5,
+                    (Math.random() - 0.5) * 4
+                );
+                smallPyramid.rotation.y = Math.PI / 4;
+                smallPyramid.castShadow = true;
+                group.add(smallPyramid);
+            }
+        }
+
+        function createGreatWall(group) {
+            const wallMaterial = new THREE.MeshStandardMaterial({
+                color: 0x8b7355,
+                metalness: 0.1,
+                roughness: 0.9
+            });
+
+            for (let level = 0; level < 4; level++) {
+                const width = 12 - level * 2;
+                const height = 1.2;
+                const y = level * 1.5;
+
+                const wallGeometry = new THREE.BoxGeometry(width, height, 1);
+                const wall = new THREE.Mesh(wallGeometry, wallMaterial);
+                wall.position.set(
+                    (Math.random() - 0.5) * 2,
+                    y + height / 2,
+                    (Math.random() - 0.5) * 2
+                );
+                wall.castShadow = true;
+                wall.receiveShadow = true;
+                group.add(wall);
+
+                for (let i = 0; i < 5; i++) {
+                    const towerGeometry = new THREE.BoxGeometry(0.8, 2 - level * 0.3, 1);
+                    const tower = new THREE.Mesh(towerGeometry, wallMaterial.clone());
+                    tower.position.set(
+                        -width / 2 + 1 + i * (width / 4),
+                        y + 1,
+                        0
+                    );
+                    tower.castShadow = true;
+                    group.add(tower);
+                }
+            }
+
+            const peakGeometry = new THREE.ConeGeometry(0.8, 2, 4);
+            const peakMaterial = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                metalness: 0.5,
+                roughness: 0.3
+            });
+            const peak = new THREE.Mesh(peakGeometry, peakMaterial);
+            peak.position.set(-4, 7, 0);
+            peak.castShadow = true;
+            group.add(peak);
+        }
+
+        function createEiffelTower(group) {
+            const towerMaterial = new THREE.MeshStandardMaterial({
+                color: 0x5c4033,
+                metalness: 0.6,
+                roughness: 0.4
+            });
+
+            const baseGeometry = new THREE.CylinderGeometry(4, 5, 2, 4);
+            const base = new THREE.Mesh(baseGeometry, towerMaterial);
+            base.position.y = 1;
+            base.rotation.y = Math.PI / 4;
+            base.castShadow = true;
+            group.add(base);
+
+            for (let i = 0; i < 3; i++) {
+                const height = 6 - i * 1.5;
+                const bottomRadius = 4 - i * 1.2;
+                const topRadius = 3 - i * 1;
+
+                const sectionGeometry = new THREE.CylinderGeometry(topRadius, bottomRadius, height, 4);
+                const section = new THREE.Mesh(sectionGeometry, towerMaterial.clone());
+                section.position.y = 2 + height / 2 + i * (6 - i * 1.5);
+                section.rotation.y = Math.PI / 4;
+                section.castShadow = true;
+                group.add(section);
+            }
+
+            const topGeometry = new THREE.ConeGeometry(0.8, 2, 4);
+            const top = new THREE.Mesh(topGeometry, towerMaterial);
+            top.position.y = 15;
+            top.rotation.y = Math.PI / 4;
+            group.add(top);
+        }
+
+        function createStatueOfLiberty(group) {
+            const bodyMaterial = new THREE.MeshStandardMaterial({
+                color: 0x2d5a27,
+                metalness: 0.3,
+                roughness: 0.7
+            });
+
+            const pedestalGeometry = new THREE.BoxGeometry(4, 3, 4);
+            const pedestalMaterial = new THREE.MeshStandardMaterial({
+                color: 0x8b8b8b,
+                metalness: 0.2,
+                roughness: 0.8
+            });
+            const pedestal = new THREE.Mesh(pedestalGeometry, pedestalMaterial);
+            pedestal.position.y = 1.5;
+            pedestal.castShadow = true;
+            group.add(pedestal);
+
+            const legGeometry = new THREE.CylinderGeometry(0.6, 0.8, 6, 8);
+            const leg1 = new THREE.Mesh(legGeometry, bodyMaterial);
+            leg1.position.set(-0.8, 6, 0);
+            leg1.castShadow = true;
+            group.add(leg1);
+
+            const leg2 = new THREE.Mesh(legGeometry, bodyMaterial);
+            leg2.position.set(0.8, 6, 0);
+            leg2.castShadow = true;
+            group.add(leg2);
+
+            const torsoGeometry = new THREE.CylinderGeometry(1.2, 1.5, 4, 8);
+            const torso = new THREE.Mesh(torsoGeometry, bodyMaterial);
+            torso.position.y = 11;
+            torso.castShadow = true;
+            group.add(torso);
+
+            const headGeometry = new THREE.SphereGeometry(1, 16, 16);
+            const head = new THREE.Mesh(headGeometry, bodyMaterial);
+            head.position.y = 15;
+            head.scale.set(0.8, 1, 0.7);
+            group.add(head);
+
+            const crownGeometry = new THREE.ConeGeometry(1.2, 1.5, 7);
+            const crownMaterial = new THREE.MeshStandardMaterial({
+                color: 0xc9a227,
+                metalness: 0.8,
+                roughness: 0.2
+            });
+            const crown = new THREE.Mesh(crownGeometry, crownMaterial);
+            crown.position.y = 16.5;
+            group.add(crown);
+
+            const armGeometry = new THREE.CylinderGeometry(0.3, 0.4, 5, 8);
+            const arm = new THREE.Mesh(armGeometry, bodyMaterial);
+            arm.position.set(1.8, 12, 0);
+            arm.rotation.z = -Math.PI / 6;
+            arm.castShadow = true;
+            group.add(arm);
+
+            const torchGeometry = new THREE.CylinderGeometry(0.3, 0.5, 1.5, 8);
+            const torchMaterial = new THREE.MeshStandardMaterial({
+                color: 0xff6600,
+                emissive: 0xff4400,
+                emissiveIntensity: 0.5
+            });
+            const torch = new THREE.Mesh(torchGeometry, torchMaterial);
+            torch.position.set(3, 14.5, 0);
+            group.add(torch);
+        }
+
+        function createTajMahal(group) {
+            const whiteMaterial = new THREE.MeshStandardMaterial({
+                color: 0xf5f5f5,
+                metalness: 0.1,
+                roughness: 0.3
+            });
+
+            const baseGeometry = new THREE.BoxGeometry(14, 3, 14);
+            const base = new THREE.Mesh(baseGeometry, whiteMaterial);
+            base.position.y = 1.5;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            group.add(base);
+
+            const mainGeometry = new THREE.CylinderGeometry(4, 5, 6, 32);
+            const main = new THREE.Mesh(mainGeometry, whiteMaterial);
+            main.position.y = 6;
+            main.castShadow = true;
+            group.add(main);
+
+            const domeGeometry = new THREE.SphereGeometry(4, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+            const domeMaterial = whiteMaterial.clone();
+            const dome = new THREE.Mesh(domeGeometry, domeMaterial);
+            dome.position.y = 9;
+            dome.castShadow = true;
+            group.add(dome);
+
+            const spireGeometry = new THREE.ConeGeometry(0.3, 2, 8);
+            const spireMaterial = new THREE.MeshStandardMaterial({
+                color: 0xc9a227,
+                metalness: 0.8,
+                roughness: 0.2
+            });
+            const spire = new THREE.Mesh(spireGeometry, spireMaterial);
+            spire.position.y = 11.5;
+            group.add(spire);
+
+            const minaretGeometry = new THREE.CylinderGeometry(0.5, 0.8, 12, 8);
+            const positions = [
+                [-7, 6, -7], [7, 6, -7], [-7, 6, 7], [7, 6, 7]
+            ];
+
+            positions.forEach(pos => {
+                const minaret = new THREE.Mesh(minaretGeometry, whiteMaterial.clone());
+                minaret.position.set(...pos);
+                minaret.castShadow = true;
+                group.add(minaret);
+
+                const minaretTop = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.6, 1.5, 8),
+                    whiteMaterial
+                );
+                minaretTop.position.set(pos[0], 13, pos[2]);
+                group.add(minaretTop);
+            });
+        }
+
+        function setupControls() {
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+            let targetRotationY = 0;
+            let currentRotationY = 0;
+
+            const canvas = renderer.domElement;
+
+            canvas.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                autoRotate = false;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            canvas.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+
+                const deltaX = e.clientX - previousMousePosition.x;
+                targetRotationY += deltaX * 0.01;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            canvas.addEventListener('mouseup', () => {
+                isDragging = false;
+                setTimeout(() => { autoRotate = true; }, 3000);
+            });
+
+            canvas.addEventListener('mouseleave', () => {
+                isDragging = false;
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camera.position.z += e.deltaY * 0.02;
+                camera.position.z = Math.max(20, Math.min(60, camera.position.z));
+            }, { passive: false });
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    autoRotate = false;
+                    previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+            });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+
+                const deltaX = e.touches[0].clientX - previousMousePosition.x;
+                targetRotationY += deltaX * 0.01;
+                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            });
+
+            canvas.addEventListener('touchend', () => {
+                isDragging = false;
+                setTimeout(() => { autoRotate = true; }, 3000);
+            });
+
+            window.controlsUpdate = () => {
+                if (autoRotate) {
+                    targetRotationY += 0.003;
+                }
+                currentRotationY += (targetRotationY - currentRotationY) * 0.05;
+
+                if (monumentGroup) {
+                    monumentGroup.rotation.y = currentRotationY;
+                }
+                if (platformGroup) {
+                    platformGroup.rotation.y = currentRotationY * 0.3;
+                }
+            };
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (window.controlsUpdate) {
+                window.controlsUpdate();
+            }
+
+            if (monumentGroup) {
+                monumentGroup.position.y = Math.sin(Date.now() * 0.001) * 0.2;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        init();
+    </script>
+</body>
+</html>
