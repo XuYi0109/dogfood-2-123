@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 名胜古迹浏览</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(to bottom, #87CEEB, #E0F6FF);
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+        }
+
+        .title {
+            color: #fff;
+            font-size: 28px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+        }
+
+        .landmark-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .landmark-btn {
+            padding: 12px 24px;
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            color: #333;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+
+        .landmark-btn:hover {
+            background: #fff;
+            transform: translateX(5px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.3);
+        }
+
+        .landmark-btn.active {
+            background: #4CAF50;
+            color: white;
+        }
+
+        #info-panel {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 350px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            z-index: 100;
+            transform: translateY(0);
+            transition: transform 0.3s ease;
+        }
+
+        #info-panel.hidden {
+            transform: translateY(150%);
+        }
+
+        .info-title {
+            font-size: 22px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #4CAF50;
+            padding-bottom: 8px;
+        }
+
+        .info-description {
+            font-size: 14px;
+            color: #666;
+            line-height: 1.6;
+        }
+
+        .info-location {
+            margin-top: 10px;
+            font-size: 13px;
+            color: #888;
+        }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #fff;
+            font-size: 14px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            z-index: 100;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 24px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            z-index: 200;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="ui-container">
+        <div class="title">🏛️ 3D 名胜古迹</div>
+        <div class="landmark-buttons">
+            <button class="landmark-btn active" data-landmark="greatwall">🇨🇳 万里长城</button>
+            <button class="landmark-btn" data-landmark="pyramid">🇪🇬 埃及金字塔</button>
+            <button class="landmark-btn" data-landmark="eiffel">🇫🇷 埃菲尔铁塔</button>
+            <button class="landmark-btn" data-landmark="liberty">🇺🇸 自由女神像</button>
+            <button class="landmark-btn" data-landmark="tajmahal">🇮🇳 泰姬陵</button>
+        </div>
+    </div>
+
+    <div id="info-panel">
+        <div class="info-title" id="info-title">万里长城</div>
+        <div class="info-description" id="info-description">
+            长城是中国古代的军事防御工程，是一道高大、坚固而连绵不断的长垣，用以限隔敌骑的行动。长城不是一道单纯孤立的城墙，而是以城墙为主体，同大量的城、障、亭、标相结合的防御体系。
+        </div>
+        <div class="info-location" id="info-location">📍 中国 · 北京</div>
+    </div>
+
+    <div class="controls-hint">
+        🖱️ 左键旋转 | 右键平移 | 滚轮缩放
+    </div>
+
+    <div class="loading" id="loading">加载中...</div>
+
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // 名胜古迹数据
+        const landmarksData = {
+            greatwall: {
+                title: '万里长城',
+                description: '长城是中国古代的军事防御工程，是一道高大、坚固而连绵不断的长垣，用以限隔敌骑的行动。长城不是一道单纯孤立的城墙，而是以城墙为主体，同大量的城、障、亭、标相结合的防御体系。',
+                location: '📍 中国 · 北京',
+                cameraPosition: { x: 30, y: 20, z: 30 },
+                targetPosition: { x: 0, y: 5, z: 0 }
+            },
+            pyramid: {
+                title: '埃及金字塔',
+                description: '埃及金字塔是古埃及法老的陵墓，是世界七大奇迹之一。其中最大的胡夫金字塔高146.5米，由230万块巨石建成，展现了古埃及人惊人的建筑技术和数学智慧。',
+                location: '📍 埃及 · 吉萨',
+                cameraPosition: { x: 40, y: 25, z: 40 },
+                targetPosition: { x: 0, y: 0, z: 0 }
+            },
+            eiffel: {
+                title: '埃菲尔铁塔',
+                description: '埃菲尔铁塔是法国巴黎的标志性建筑，建于1889年，高324米。它是世界建筑史上的技术杰作，也是世界上最多人付费参观的名胜古迹之一。',
+                location: '📍 法国 · 巴黎',
+                cameraPosition: { x: 25, y: 30, z: 25 },
+                targetPosition: { x: 0, y: 15, z: 0 }
+            },
+            liberty: {
+                title: '自由女神像',
+                description: '自由女神像是法国送给美国的礼物，位于纽约港的自由岛上。雕像高46米，连同基座总高93米，象征着自由和民主，是美国的标志性建筑。',
+                location: '📍 美国 · 纽约',
+                cameraPosition: { x: 20, y: 25, z: 20 },
+                targetPosition: { x: 0, y: 10, z: 0 }
+            },
+            tajmahal: {
+                title: '泰姬陵',
+                description: '泰姬陵是印度莫卧儿皇帝沙贾汗为纪念他心爱的妃子而建的白色大理石陵墓，被誉为"完美建筑"和"印度明珠"。它融合了波斯、伊斯兰和印度建筑风格。',
+                location: '📍 印度 · 阿格拉',
+                cameraPosition: { x: 30, y: 20, z: 30 },
+                targetPosition: { x: 0, y: 5, z: 0 }
+            }
+        };
+
+        let scene, camera, renderer, controls;
+        let currentLandmark = 'greatwall';
+        let landmarkGroup;
+
+        // 初始化场景
+        function init() {
+            try {
+                // 检查 Three.js 是否加载成功
+                if (typeof THREE === 'undefined') {
+                    document.getElementById('loading').textContent = 'Three.js 加载失败，请检查网络连接';
+                    return;
+                }
+
+                // 创建场景
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x87CEEB);
+                scene.fog = new THREE.Fog(0x87CEEB, 50, 200);
+
+                // 创建相机
+                camera = new THREE.PerspectiveCamera(
+                    60,
+                    window.innerWidth / window.innerHeight,
+                    0.1,
+                    1000
+                );
+                camera.position.set(30, 20, 30);
+
+                // 创建渲染器
+                renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+                // 创建控制器
+                if (typeof THREE.OrbitControls === 'undefined') {
+                    // 如果 OrbitControls 没有加载，使用内嵌的简单版本
+                    controls = createSimpleOrbitControls(camera, renderer.domElement);
+                } else {
+                    controls = new THREE.OrbitControls(camera, renderer.domElement);
+                }
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+                controls.minDistance = 10;
+                controls.maxDistance = 100;
+
+                // 添加光照
+                setupLighting();
+
+                // 创建地面
+                createGround();
+
+                // 创建初始景点
+                landmarkGroup = new THREE.Group();
+                scene.add(landmarkGroup);
+                createGreatWall();
+
+                // 隐藏加载提示
+                document.getElementById('loading').style.display = 'none';
+
+                // 窗口大小调整
+                window.addEventListener('resize', onWindowResize);
+
+                // 开始动画循环
+                animate();
+            } catch (error) {
+                document.getElementById('loading').textContent = '初始化失败: ' + error.message;
+                console.error(error);
+            }
+        }
+
+        // 简单的 OrbitControls 备用实现
+        function createSimpleOrbitControls(camera, domElement) {
+            const controls = {
+                target: new THREE.Vector3(0, 0, 0),
+                enableDamping: true,
+                dampingFactor: 0.05,
+                minDistance: 10,
+                maxDistance: 100,
+                update: function() {},
+                dispose: function() {}
+            };
+            
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+            let spherical = new THREE.Spherical();
+            
+            function getDistance() {
+                return camera.position.distanceTo(controls.target);
+            }
+            
+            domElement.addEventListener('mousedown', function(e) {
+                isDragging = true;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+            
+            domElement.addEventListener('mousemove', function(e) {
+                if (!isDragging) return;
+                
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+                
+                const distance = getDistance();
+                spherical.setFromVector3(camera.position.clone().sub(controls.target));
+                spherical.theta -= deltaX * 0.01;
+                spherical.phi += deltaY * 0.01;
+                spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi));
+                
+                camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(spherical));
+                camera.lookAt(controls.target);
+                
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+            
+            domElement.addEventListener('mouseup', function() {
+                isDragging = false;
+            });
+            
+            domElement.addEventListener('wheel', function(e) {
+                const distance = getDistance();
+                const newDistance = Math.max(controls.minDistance, 
+                    Math.min(controls.maxDistance, distance + e.deltaY * 0.05));
+                const direction = camera.position.clone().sub(controls.target).normalize();
+                camera.position.copy(controls.target).add(direction.multiplyScalar(newDistance));
+            });
+            
+            return controls;
+        }
+
+        // 设置光照
+        function setupLighting() {
+            // 环境光
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            // 方向光（太阳光）
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(50, 100, 50);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.camera.left = -50;
+            directionalLight.shadow.camera.right = 50;
+            directionalLight.shadow.camera.top = 50;
+            directionalLight.shadow.camera.bottom = -50;
+            directionalLight.shadow.camera.near = 0.1;
+            directionalLight.shadow.camera.far = 200;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+        }
+
+        // 创建地面
+        function createGround() {
+            const groundGeometry = new THREE.PlaneGeometry(200, 200);
+            const groundMaterial = new THREE.MeshLambertMaterial({ 
+                color: 0x90EE90,
+                side: THREE.DoubleSide
+            });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // 添加网格辅助线
+            const gridHelper = new THREE.GridHelper(200, 50, 0x888888, 0xcccccc);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
+        }
+
+        // 创建长城
+        function createGreatWall() {
+            landmarkGroup.clear();
+
+            // 城墙材质
+            const wallMaterial = new THREE.MeshLambertMaterial({ color: 0x8B7355 });
+            const towerMaterial = new THREE.MeshLambertMaterial({ color: 0x696969 });
+
+            // 创建蜿蜒的城墙
+            const wallSegments = 20;
+            for (let i = 0; i < wallSegments; i++) {
+                const x = (i - wallSegments / 2) * 3;
+                const z = Math.sin(i * 0.5) * 5;
+                const y = Math.sin(i * 0.3) * 2;
+
+                // 城墙段
+                const wallGeometry = new THREE.BoxGeometry(3, 2, 1.5);
+                const wall = new THREE.Mesh(wallGeometry, wallMaterial);
+                wall.position.set(x, y + 1, z);
+                wall.rotation.y = Math.atan2(
+                    Math.sin((i + 1) * 0.5) * 5 - z,
+                    3
+                );
+                wall.castShadow = true;
+                wall.receiveShadow = true;
+                landmarkGroup.add(wall);
+
+                // 每隔几段添加烽火台
+                if (i % 4 === 0) {
+                    const towerGeometry = new THREE.BoxGeometry(2.5, 4, 2.5);
+                    const tower = new THREE.Mesh(towerGeometry, towerMaterial);
+                    tower.position.set(x, y + 2, z);
+                    tower.castShadow = true;
+                    tower.receiveShadow = true;
+                    landmarkGroup.add(tower);
+
+                    // 屋顶
+                    const roofGeometry = new THREE.ConeGeometry(2, 1.5, 4);
+                    const roofMaterial = new THREE.MeshLambertMaterial({ color: 0x4a4a4a });
+                    const roof = new THREE.Mesh(roofGeometry, roofMaterial);
+                    roof.position.set(x, y + 4.75, z);
+                    roof.rotation.y = Math.PI / 4;
+                    roof.castShadow = true;
+                    landmarkGroup.add(roof);
+                }
+            }
+
+            // 添加山脉背景
+            createMountains();
+        }
+
+        // 创建金字塔
+        function createPyramid() {
+            landmarkGroup.clear();
+
+            const sandMaterial = new THREE.MeshLambertMaterial({ color: 0xF4A460 });
+
+            // 大金字塔（胡夫金字塔）
+            const pyramidGeometry = new THREE.ConeGeometry(12, 15, 4);
+            const pyramid1 = new THREE.Mesh(pyramidGeometry, sandMaterial);
+            pyramid1.position.set(0, 7.5, 0);
+            pyramid1.rotation.y = Math.PI / 4;
+            pyramid1.castShadow = true;
+            pyramid1.receiveShadow = true;
+            landmarkGroup.add(pyramid1);
+
+            // 中金字塔
+            const pyramid2 = new THREE.Mesh(
+                new THREE.ConeGeometry(9, 12, 4),
+                sandMaterial
+            );
+            pyramid2.position.set(18, 6, 5);
+            pyramid2.rotation.y = Math.PI / 4;
+            pyramid2.castShadow = true;
+            pyramid2.receiveShadow = true;
+            landmarkGroup.add(pyramid2);
+
+            // 小金字塔
+            const pyramid3 = new THREE.Mesh(
+                new THREE.ConeGeometry(6, 8, 4),
+                sandMaterial
+            );
+            pyramid3.position.set(-15, 4, 8);
+            pyramid3.rotation.y = Math.PI / 4;
+            pyramid3.castShadow = true;
+            pyramid3.receiveShadow = true;
+            landmarkGroup.add(pyramid3);
+
+            // 狮身人面像（简化版）
+            const sphinxBody = new THREE.Mesh(
+                new THREE.BoxGeometry(6, 3, 10),
+                sandMaterial
+            );
+            sphinxBody.position.set(10, 1.5, 20);
+            sphinxBody.castShadow = true;
+            landmarkGroup.add(sphinxBody);
+
+            const sphinxHead = new THREE.Mesh(
+                new THREE.BoxGeometry(3, 3, 3),
+                sandMaterial
+            );
+            sphinxHead.position.set(10, 4.5, 16);
+            sphinxHead.castShadow = true;
+            landmarkGroup.add(sphinxHead);
+
+            // 沙漠地面
+            const desertGeometry = new THREE.PlaneGeometry(100, 100);
+            const desertMaterial = new THREE.MeshLambertMaterial({ color: 0xDEB887 });
+            const desert = new THREE.Mesh(desertGeometry, desertMaterial);
+            desert.rotation.x = -Math.PI / 2;
+            desert.position.y = 0.01;
+            desert.receiveShadow = true;
+            landmarkGroup.add(desert);
+        }
+
+        // 创建埃菲尔铁塔
+        function createEiffelTower() {
+            landmarkGroup.clear();
+
+            const ironMaterial = new THREE.MeshLambertMaterial({ color: 0x4a4a4a });
+
+            // 塔基（第一层）
+            const base1 = new THREE.Mesh(
+                new THREE.CylinderGeometry(6, 10, 8, 4),
+                ironMaterial
+            );
+            base1.position.set(0, 4, 0);
+            base1.castShadow = true;
+            landmarkGroup.add(base1);
+
+            // 第一层平台
+            const platform1 = new THREE.Mesh(
+                new THREE.BoxGeometry(14, 1, 14),
+                ironMaterial
+            );
+            platform1.position.set(0, 8.5, 0);
+            platform1.castShadow = true;
+            landmarkGroup.add(platform1);
+
+            // 塔身（第二层）
+            const base2 = new THREE.Mesh(
+                new THREE.CylinderGeometry(3.5, 6, 8, 4),
+                ironMaterial
+            );
+            base2.position.set(0, 13, 0);
+            base2.castShadow = true;
+            landmarkGroup.add(base2);
+
+            // 第二层平台
+            const platform2 = new THREE.Mesh(
+                new THREE.BoxGeometry(8, 0.8, 8),
+                ironMaterial
+            );
+            platform2.position.set(0, 17.5, 0);
+            platform2.castShadow = true;
+            landmarkGroup.add(platform2);
+
+            // 塔顶（第三层）
+            const base3 = new THREE.Mesh(
+                new THREE.CylinderGeometry(1, 3.5, 8, 4),
+                ironMaterial
+            );
+            base3.position.set(0, 22, 0);
+            base3.castShadow = true;
+            landmarkGroup.add(base3);
+
+            // 塔尖
+            const spire = new THREE.Mesh(
+                new THREE.ConeGeometry(0.5, 4, 4),
+                ironMaterial
+            );
+            spire.position.set(0, 28, 0);
+            spire.castShadow = true;
+            landmarkGroup.add(spire);
+
+            // 添加一些装饰性的X形结构
+            for (let i = 0; i < 4; i++) {
+                const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+                const beam = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.3, 16, 0.3),
+                    ironMaterial
+                );
+                beam.position.set(
+                    Math.cos(angle) * 5,
+                    8,
+                    Math.sin(angle) * 5
+                );
+                beam.rotation.z = Math.cos(angle) * 0.3;
+                beam.rotation.x = Math.sin(angle) * 0.3;
+                landmarkGroup.add(beam);
+            }
+
+            // 巴黎地面
+            const groundGeometry = new THREE.PlaneGeometry(80, 80);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x808080 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = 0.01;
+            ground.receiveShadow = true;
+            landmarkGroup.add(ground);
+        }
+
+        // 创建自由女神像
+        function createStatueOfLiberty() {
+            landmarkGroup.clear();
+
+            const copperMaterial = new THREE.MeshLambertMaterial({ color: 0x4a7c59 });
+            const goldMaterial = new THREE.MeshLambertMaterial({ color: 0xFFD700 });
+
+            // 基座
+            const pedestal = new THREE.Mesh(
+                new THREE.BoxGeometry(6, 8, 6),
+                new THREE.MeshLambertMaterial({ color: 0x808080 })
+            );
+            pedestal.position.set(0, 4, 0);
+            pedestal.castShadow = true;
+            landmarkGroup.add(pedestal);
+
+            // 身体/长袍
+            const body = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.5, 2.5, 8, 8),
+                copperMaterial
+            );
+            body.position.set(0, 12, 0);
+            body.castShadow = true;
+            landmarkGroup.add(body);
+
+            // 头部
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(1.2, 16, 16),
+                copperMaterial
+            );
+            head.position.set(0, 17, 0);
+            head.castShadow = true;
+            landmarkGroup.add(head);
+
+            // 王冠
+            for (let i = 0; i < 7; i++) {
+                const angle = (i / 7) * Math.PI * 2;
+                const spike = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.1, 1, 4),
+                    goldMaterial
+                );
+                spike.position.set(
+                    Math.cos(angle) * 1,
+                    18.2,
+                    Math.sin(angle) * 1
+                );
+                landmarkGroup.add(spike);
+            }
+
+            // 右手高举火炬
+            const rightArm = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.3, 0.4, 5),
+                copperMaterial
+            );
+            rightArm.position.set(2, 15, 0);
+            rightArm.rotation.z = -0.5;
+            rightArm.castShadow = true;
+            landmarkGroup.add(rightArm);
+
+            // 火炬
+            const torchHandle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.2, 0.2, 2),
+                goldMaterial
+            );
+            torchHandle.position.set(4, 18, 0);
+            landmarkGroup.add(torchHandle);
+
+            const torchFlame = new THREE.Mesh(
+                new THREE.SphereGeometry(0.8, 8, 8),
+                new THREE.MeshBasicMaterial({ color: 0xFF6347 })
+            );
+            torchFlame.position.set(4, 19.5, 0);
+            landmarkGroup.add(torchFlame);
+
+            // 左手拿书
+            const leftArm = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.3, 0.4, 4),
+                copperMaterial
+            );
+            leftArm.position.set(-2, 13, 0);
+            leftArm.rotation.z = 0.3;
+            landmarkGroup.add(leftArm);
+
+            const book = new THREE.Mesh(
+                new THREE.BoxGeometry(1.5, 2, 0.5),
+                new THREE.MeshLambertMaterial({ color: 0x4a3728 })
+            );
+            book.position.set(-2.5, 11.5, 0);
+            book.rotation.z = 0.3;
+            landmarkGroup.add(book);
+
+            // 纽约港地面
+            const groundGeometry = new THREE.PlaneGeometry(80, 80);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x4682B4 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = 0.01;
+            ground.receiveShadow = true;
+            landmarkGroup.add(ground);
+        }
+
+        // 创建泰姬陵
+        function createTajMahal() {
+            landmarkGroup.clear();
+
+            const marbleMaterial = new THREE.MeshLambertMaterial({ color: 0xF5F5DC });
+            const goldMaterial = new THREE.MeshLambertMaterial({ color: 0xFFD700 });
+
+            // 主建筑基座
+            const base = new THREE.Mesh(
+                new THREE.BoxGeometry(20, 3, 20),
+                marbleMaterial
+            );
+            base.position.set(0, 1.5, 0);
+            base.castShadow = true;
+            landmarkGroup.add(base);
+
+            // 主圆顶
+            const mainDome = new THREE.Mesh(
+                new THREE.SphereGeometry(6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+                marbleMaterial
+            );
+            mainDome.position.set(0, 12, 0);
+            mainDome.castShadow = true;
+            landmarkGroup.add(mainDome);
+
+            // 圆顶上的尖塔
+            const spire = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.3, 0.3, 3),
+                goldMaterial
+            );
+            spire.position.set(0, 17, 0);
+            landmarkGroup.add(spire);
+
+            // 四个角塔
+            const cornerPositions = [
+                [-8, -8], [8, -8], [8, 8], [-8, 8]
+            ];
+            cornerPositions.forEach(pos => {
+                const minaret = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.8, 1.2, 12),
+                    marbleMaterial
+                );
+                minaret.position.set(pos[0], 6, pos[1]);
+                minaret.castShadow = true;
+                landmarkGroup.add(minaret);
+
+                // 塔顶
+                const top = new THREE.Mesh(
+                    new THREE.ConeGeometry(1, 2, 8),
+                    marbleMaterial
+                );
+                top.position.set(pos[0], 13, pos[1]);
+                landmarkGroup.add(top);
+            });
+
+            // 中央拱门
+            const arch = new THREE.Mesh(
+                new THREE.BoxGeometry(6, 6, 2),
+                new THREE.MeshLambertMaterial({ color: 0xE0E0E0 })
+            );
+            arch.position.set(0, 6, 10);
+            landmarkGroup.add(arch);
+
+            // 两侧小圆顶
+            const smallDomePositions = [
+                [-5, 0], [5, 0]
+            ];
+            smallDomePositions.forEach(pos => {
+                const smallDome = new THREE.Mesh(
+                    new THREE.SphereGeometry(3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+                    marbleMaterial
+                );
+                smallDome.position.set(pos[0], 9, pos[1]);
+                smallDome.castShadow = true;
+                landmarkGroup.add(smallDome);
+            });
+
+            // 花园地面
+            const gardenGeometry = new THREE.PlaneGeometry(100, 100);
+            const gardenMaterial = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+            const garden = new THREE.Mesh(gardenGeometry, gardenMaterial);
+            garden.rotation.x = -Math.PI / 2;
+            garden.position.y = 0.01;
+            garden.receiveShadow = true;
+            landmarkGroup.add(garden);
+
+            // 水池
+            const pool = new THREE.Mesh(
+                new THREE.PlaneGeometry(8, 40),
+                new THREE.MeshLambertMaterial({ color: 0x4169E1 })
+            );
+            pool.rotation.x = -Math.PI / 2;
+            pool.position.set(0, 0.02, 35);
+            landmarkGroup.add(pool);
+        }
+
+        // 创建山脉
+        function createMountains() {
+            const mountainMaterial = new THREE.MeshLambertMaterial({ color: 0x556B2F });
+            
+            for (let i = 0; i < 15; i++) {
+                const height = 10 + Math.random() * 15;
+                const mountain = new THREE.Mesh(
+                    new THREE.ConeGeometry(5 + Math.random() * 5, height, 4),
+                    mountainMaterial
+                );
+                const angle = (i / 15) * Math.PI * 2;
+                const distance = 40 + Math.random() * 20;
+                mountain.position.set(
+                    Math.cos(angle) * distance,
+                    height / 2,
+                    Math.sin(angle) * distance
+                );
+                landmarkGroup.add(mountain);
+            }
+        }
+
+        // 切换景点
+        function switchLandmark(landmarkKey) {
+            currentLandmark = landmarkKey;
+            const data = landmarksData[landmarkKey];
+
+            // 更新信息面板
+            document.getElementById('info-title').textContent = data.title;
+            document.getElementById('info-description').textContent = data.description;
+            document.getElementById('info-location').textContent = data.location;
+
+            // 创建对应的3D模型
+            switch (landmarkKey) {
+                case 'greatwall':
+                    createGreatWall();
+                    break;
+                case 'pyramid':
+                    createPyramid();
+                    break;
+                case 'eiffel':
+                    createEiffelTower();
+                    break;
+                case 'liberty':
+                    createStatueOfLiberty();
+                    break;
+                case 'tajmahal':
+                    createTajMahal();
+                    break;
+            }
+
+            // 移动相机
+            moveCamera(data.cameraPosition, data.targetPosition);
+        }
+
+        // 移动相机
+        function moveCamera(position, target) {
+            const startPos = camera.position.clone();
+            const startTarget = controls.target.clone();
+            const endPos = new THREE.Vector3(position.x, position.y, position.z);
+            const endTarget = new THREE.Vector3(target.x, target.y, target.z);
+
+            let progress = 0;
+            const duration = 1000; // 1秒
+            const startTime = Date.now();
+
+            function animateCamera() {
+                const elapsed = Date.now() - startTime;
+                progress = Math.min(elapsed / duration, 1);
+
+                // 使用缓动函数
+                const easeProgress = 1 - Math.pow(1 - progress, 3);
+
+                camera.position.lerpVectors(startPos, endPos, easeProgress);
+                controls.target.lerpVectors(startTarget, endTarget, easeProgress);
+                controls.update();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateCamera);
+                }
+            }
+
+            animateCamera();
+        }
+
+        // 窗口大小调整
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // 按钮事件监听
+        document.querySelectorAll('.landmark-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // 更新按钮状态
+                document.querySelectorAll('.landmark-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+
+                // 切换景点
+                const landmarkKey = this.getAttribute('data-landmark');
+                switchLandmark(landmarkKey);
+            });
+        });
+
+        // 初始化
+        init();
+    </script>
+</body>
+</html>
